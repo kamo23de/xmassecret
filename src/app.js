@@ -473,7 +473,50 @@ function finale() {
     k.append(b);
   }
   zeige(k);
+  if (eine.bilder) diashow($(".karte", k), eine.bilder, f.bildschluessel);
   gold();
+}
+
+// Die verschlüsselten Bilder laden schon während des Spiels im Hintergrund.
+let bilderdatei = null;
+function ladeBilder() {
+  bilderdatei ??= fetch(BILDER).then((a) => { if (!a.ok) throw new Error(a.status); return a.arrayBuffer(); }).catch(() => { bilderdatei = null; return null; });
+  return bilderdatei;
+}
+
+// Ersetzt die Zeichnung auf der Karte durch eine Diashow. Ohne Bilder bleibt die Zeichnung stehen.
+async function diashow(karte, bilder, schluesselText) {
+  const datei = await ladeBilder();
+  if (!datei || !karte.isConnected) return;
+  let quellen;
+  try {
+    const k = await crypto.subtle.importKey("raw", bytes(schluesselText), "AES-GCM", false, ["decrypt"]);
+    quellen = await Promise.all(bilder.map(async (b) => URL.createObjectURL(new Blob([await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(b.iv) }, k, datei.slice(b.ab, b.bis))], { type: "image/jpeg" }))));
+  } catch { return; }
+  const d = el(`<figure class="diashow"><div class="bilder">${bilder.map((b, i) => `<img src="${quellen[i]}" alt="${b.ort}">`).join("")}</div>
+    <figcaption><span></span><small></small></figcaption><div class="punktreihe">${bilder.map((b, i) => `<button type="button" aria-label="Bild ${i + 1}: ${b.ort}"></button>`).join("")}</div></figure>`);
+  const bild = [...d.querySelectorAll("img")], punkt = [...d.querySelectorAll("button")];
+  await Promise.all(bild.map((b) => b.decode().catch(() => {})));
+  if (!karte.isConnected) return quellen.forEach((q) => URL.revokeObjectURL(q));
+  let nr = 0, uhr = null;
+  const ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const zeigeBild = (i) => {
+    nr = (i + bild.length) % bild.length;
+    bild.forEach((b, j) => b.classList.toggle("da", j === nr));
+    punkt.forEach((p, j) => p.setAttribute("aria-current", j === nr));
+    $("span", d).textContent = bilder[nr].ort;
+    $("small", d).textContent = `Foto: ${bilder[nr].foto}`;
+    clearTimeout(uhr);
+    if (!ruhig) uhr = setTimeout(() => { if (d.isConnected) zeigeBild(nr + 1); else quellen.forEach((q) => URL.revokeObjectURL(q)); }, 4500);
+  };
+  punkt.forEach((p, i) => (p.onclick = () => zeigeBild(i)));
+  const flaeche = $(".bilder", d);
+  let von = null;
+  flaeche.addEventListener("pointerdown", (e) => { von = e.clientX; });
+  flaeche.addEventListener("pointerup", (e) => { if (von === null) return; const w = e.clientX - von; von = null; zeigeBild(nr + (w > 25 ? -1 : 1)); });
+  flaeche.addEventListener("pointercancel", () => { von = null; });
+  $("svg", karte).replaceWith(d);
+  zeigeBild(0);
 }
 
 function gold() {
@@ -558,6 +601,7 @@ async function los() {
   const worte = stand.worte;
   for (let i = 0; i < worte.length && i < PAKETE.length; i++)
     if (!(await oeffnen(i, worte[i]))) { stand.worte = worte.slice(0, i); stand.tipps = 0; stand.notiz = null; break; }
+  setTimeout(ladeBilder, 1500);
   if (stufen.length) { kopf(); return raetsel(); }
   const f = startbild();
   $("input", f).value = startAusLink();

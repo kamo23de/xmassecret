@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { webcrypto as c } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import QRCode from "qrcode";
 
 const root = new URL("../", import.meta.url);
@@ -48,6 +48,27 @@ for (const stufe of stufen)
     karte.qr = await QRCode.toString(link, { type: "svg", margin: 4, errorCorrectionLevel: "M" });
   }
 
+// Bilder liegen neben der Inhaltsdatei. Sie kommen verschlüsselt in eine gemeinsame Datei,
+// der Schlüssel dafür steht nur im letzten Paket.
+const teile = [];
+let ab = 0;
+const roh = c.getRandomValues(new Uint8Array(32));
+const bildKey = await c.subtle.importKey("raw", roh, "AES-GCM", false, ["encrypt"]);
+for (const { finale } of stufen)
+  for (const karte of finale?.karten ?? [])
+    for (const bild of karte.bilder ?? []) {
+      const iv = c.getRandomValues(new Uint8Array(12));
+      const d = Buffer.from(await c.subtle.encrypt({ name: "AES-GCM", iv }, bildKey, readFileSync(resolve(dirname(pfad), bild.datei))));
+      delete bild.datei;
+      Object.assign(bild, { ab, bis: ab + d.length, iv: b64(iv) });
+      finale.bildschluessel = b64(roh);
+      teile.push(d);
+      ab += d.length;
+    }
+const bilder = Buffer.concat(teile);
+writeFileSync(new URL("bilder.bin", root), bilder);
+const stempel = Buffer.from(await c.subtle.digest("SHA-256", bilder)).toString("hex").slice(0, 12);
+
 const pakete = [];
 let vorher = new Uint8Array(0);
 let wort = startwort;
@@ -66,7 +87,7 @@ for (const f of ["titel", "text", "text-fett"])
 
 const html = lies("src/template.html")
   .replace("/*CSS*/", () => css)
-  .replace("/*DATEN*/", () => `const RUNDEN=${RUNDEN};const PAKETE=${JSON.stringify(pakete)};const KARTEN=${JSON.stringify(karten)};`)
+  .replace("/*DATEN*/", () => `const RUNDEN=${RUNDEN};const PAKETE=${JSON.stringify(pakete)};const KARTEN=${JSON.stringify(karten)};const BILDER="bilder.bin?v=${stempel}";`)
   .replace("/*APP*/", () => app)
   .replace("%ICON%", () => "data:image/png;base64," + lies("src/icon.png", "base64"));
 writeFileSync(new URL("index.html", root), html);
