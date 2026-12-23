@@ -13,7 +13,7 @@ const SPEICHER = "weihnachtsraetsel";
 const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 
 // Spielstand: nur die eingegebenen Wörter. Beim Laden wird damit neu entschlüsselt.
-let stand = { worte: [], wahl: null, tipps: 0 };
+let stand = { worte: [], wahl: null, tipps: 0, plaetze: null };
 let schluessel = [];
 let stufen = [];
 
@@ -70,7 +70,7 @@ async function pruefe(wort, meldung, wackler) {
     wackler.classList.remove("wackeln"); void wackler.offsetWidth; wackler.classList.add("wackeln");
     return;
   }
-  stand.worte[nr] = wort; stand.tipps = 0; sichern(); kopf();
+  stand.worte[nr] = wort; stand.tipps = 0; stand.plaetze = null; sichern(); kopf();
   document.activeElement?.blur();
   nr ? botschaft() : raetsel();
 }
@@ -108,8 +108,9 @@ const arten = {
       `<span>${Array.from({ length: n }, (_, i) => `<i class="${!w && !i ? "erst" : ""}"></i>`).join("")}</span>`).join("")}</span></li>`).join("")}</ol>`);
   },
 
+  // Jede Person liest ihre eigene Karte, gemeinsam ordnen sie die Teile in Reihen.
   karten(s) {
-    const d = el(`<div><div class="personen"></div><p><b>${s.frage}</b></p><div class="reihe ziel"></div><div class="reihe vorrat"></div>
+    const d = el(`<div><div class="personen"></div><p><b>${s.frage}</b></p><div class="platzierung"></div>
       <p class="meldung" role="status"></p><button type="button" class="knopf">Siegel brechen</button></div>`);
     s.karten.forEach((k) => {
       const zu = `Nur für ${k.name}: antippen`;
@@ -117,28 +118,44 @@ const arten = {
       b.onclick = () => {
         const auf = b.classList.contains("auf");
         for (const x of $(".personen", d).children) { x.classList.remove("auf"); x.textContent = x.dataset.zu; }
-        if (!auf) { b.classList.add("auf"); b.innerHTML = `${k.text}<br><b>Gemerkt? Antippen und weitergeben.</b>`; }
+        if (!auf) { b.classList.add("auf"); b.innerHTML = `${k.text}<b>Antippen zum Verdecken</b>`; }
       };
       b.dataset.zu = zu;
       $(".personen", d).append(b);
     });
-    const platz = s.buchstaben.map(() => null);
-    const knopf = $(".knopf", d);
+    const n = s.reihen[0].teile.length;
+    if (!stand.plaetze) stand.plaetze = s.reihen.map(() => Array(n).fill(null));
+    const plaetze = stand.plaetze;
+    let hand = null; // ausgewähltes Teil: [Reihe, Nummer]
+    const knopf = $(".knopf", d), flaeche = $(".platzierung", d);
+    const inhalt = (t) => (t.farbe ? `<svg viewBox="0 0 40 34" aria-hidden="true"><path d="M20 2L37 31H3Z" fill="${t.farbe}" stroke="#26231d" stroke-width="2" stroke-linejoin="round"/></svg>` : "") + `<span>${t.name}</span>`;
     const zeichne = () => {
-      $(".ziel", d).replaceChildren(...platz.map((v, i) => {
-        const b = el(`<button type="button" aria-label="Platz ${i + 1}">${v === null ? "" : s.buchstaben[v]}</button>`);
-        b.onclick = () => { platz[i] = null; zeichne(); };
-        return b;
-      }));
-      $(".vorrat", d).replaceChildren(...s.buchstaben.map((c, i) => {
-        const b = el(`<button type="button">${c}</button>`);
-        b.disabled = platz.includes(i);
-        b.onclick = () => { platz[platz.indexOf(null)] = i; zeichne(); };
-        return b;
-      }));
-      knopf.disabled = platz.includes(null);
+      const ziele = el(`<div class="ziele"></div>`), vorrat = el(`<div class="vorraete"></div>`);
+      s.reihen.forEach((r, ri) => {
+        const z = el(`<div class="reihe ziel"></div>`), v = el(`<div class="reihe vorrat"></div>`);
+        plaetze[ri].forEach((t, pi) => {
+          const b = el(`<button type="button" aria-label="${r.name}, Platz ${pi + 1}${t === null ? ", leer" : `: ${r.teile[t].name}`}">${t === null ? "" : inhalt(r.teile[t])}</button>`);
+          if (hand && hand[0] === ri) b.classList.add("frei");
+          b.onclick = () => {
+            if (hand && hand[0] === ri) { plaetze[ri][pi] = hand[1]; hand = null; }
+            else plaetze[ri][pi] = null;
+            sichern(); zeichne();
+          };
+          z.append(b);
+        });
+        r.teile.forEach((t, ti) => {
+          const b = el(`<button type="button" aria-pressed="${!!hand && hand[0] === ri && hand[1] === ti}">${inhalt(t)}</button>`);
+          b.disabled = plaetze[ri].includes(ti);
+          b.onclick = () => { hand = hand && hand[0] === ri && hand[1] === ti ? null : [ri, ti]; zeichne(); };
+          v.append(b);
+        });
+        ziele.append(z); vorrat.append(v);
+      });
+      ziele.append(el(`<div class="nummern">${Array.from({ length: n }, (_, i) => `<span>${i + 1}</span>`).join("")}</div>`));
+      flaeche.replaceChildren(ziele, vorrat);
+      knopf.disabled = plaetze.some((r) => r.includes(null));
     };
-    knopf.onclick = () => pruefe(platz.map((i) => s.buchstaben[i]).join(""), $(".meldung", d), $(".ziel", d));
+    knopf.onclick = () => pruefe(plaetze.map((r, ri) => r.map((t) => s.reihen[ri].teile[t].name).join("")).join(""), $(".meldung", d), $(".ziele", d));
     zeichne();
     return d;
   },
@@ -359,7 +376,7 @@ $("#albumknopf").onclick = () => {
   $("[data-neu]", d).onclick = (e) => {
     if (!e.target.dataset.sicher) { e.target.dataset.sicher = 1; e.target.textContent = "Wirklich? Noch einmal tippen, dann ist alles weg"; return; }
     try { localStorage.removeItem(SPEICHER); } catch {}
-    d.close(); stand = { worte: [], wahl: null, tipps: 0 }; schluessel = []; stufen = [];
+    d.close(); stand = { worte: [], wahl: null, tipps: 0, plaetze: null }; schluessel = []; stufen = [];
     los();
   };
   d.showModal();
@@ -374,7 +391,7 @@ async function los() {
   try { stand = { ...stand, ...JSON.parse(localStorage.getItem(SPEICHER) || "{}") }; } catch {}
   const worte = stand.worte;
   for (let i = 0; i < worte.length && i < PAKETE.length; i++)
-    if (!(await oeffnen(i, worte[i]))) { stand.worte = worte.slice(0, i); stand.tipps = 0; break; }
+    if (!(await oeffnen(i, worte[i]))) { stand.worte = worte.slice(0, i); stand.tipps = 0; stand.plaetze = null; break; }
   if (stufen.length) { kopf(); return raetsel(); }
   const f = startbild();
   $("input", f).value = startAusLink();
