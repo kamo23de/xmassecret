@@ -54,10 +54,19 @@ input{width:100%;height:54px;padding:0 .8rem;border:2px solid var(--tinte);borde
 .personen{display:grid;gap:.6rem;margin:1rem 0}
 .person{min-height:60px;border:0;border-radius:4px;background:var(--tanne2);color:var(--papier);font:800 1.15rem Text,sans-serif;padding:.7rem 1rem}
 .person.auf{background:#fffaf0;color:var(--tinte);box-shadow:inset 0 0 0 2px var(--tinte);font-weight:400;text-align:left}
-.reihe{display:flex;gap:.45rem;margin:.6rem 0}
-.reihe button{flex:1;min-width:0;height:60px;border:2px solid var(--tinte);border-radius:4px;background:#fffaf0;color:var(--tinte);font:800 1.6rem Text,sans-serif;padding:0}
-.reihe.vorrat button{background:var(--lack);border-color:var(--lack2);color:#fff6e6}
+.person ul{margin:0 0 .4rem;padding-left:1.1rem}
+.person li{margin:.25rem 0}
+.reihe{display:flex;gap:.4rem;margin:.4rem 0}
+.reihe button{flex:1;min-width:0;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid var(--tinte);border-radius:4px;background:#fffaf0;color:var(--tinte);font:800 1rem/1.1 Text,sans-serif;padding:0}
+.reihe svg{width:30px;height:25px}
+.reihe.ziel button{border-style:dashed}
+.reihe.ziel button:not(:empty){border-style:solid}
+.reihe.ziel button.frei{background:#f6dfae}
+.reihe.vorrat button[aria-pressed=true]{background:var(--garn);outline:3px solid var(--tinte)}
 .reihe button:disabled{opacity:.22}
+.nummern{display:flex;gap:.4rem;color:var(--matt)}
+.nummern span{flex:1;text-align:center}
+.vorraete{margin-top:.9rem;padding-top:.6rem;border-top:2px dotted var(--matt)}
 /* Fenster */
 .fenster{position:relative;border:10px solid #6b4a2d;border-radius:4px;overflow:hidden;background:#17324f;margin:1rem 0;aspect-ratio:3/4;touch-action:none;user-select:none;-webkit-user-select:none}
 .fenster svg,.fenster canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
