@@ -81,6 +81,26 @@ input{width:100%;height:54px;padding:0 .8rem;border:2px solid var(--tinte);borde
 .drehen{display:flex;align-items:center;justify-content:center;gap:1rem}
 .drehen button{width:52px;height:52px;border:2px solid var(--tinte);border-radius:50%;background:#fffaf0;color:var(--tinte);font:800 1.5rem Text,sans-serif;padding:0}
 .drehen output{min-width:6.5rem;text-align:center;font-weight:800}
+.auftrag{border-top:2px dotted var(--matt);padding-top:.7rem}
+.auftrag .geheim{margin:.2rem 0 .8rem}
+form label:not(:first-child){margin-top:.8rem}
+/* Wabe */
+.wabe{display:block;width:100%;max-width:330px;margin:.6rem auto;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.wabe polygon{fill:#fffaf0;stroke:var(--tinte);stroke-width:2.5;stroke-linejoin:round}
+.wabe .mitte polygon{fill:var(--garn)}
+.wabe text{font-family:Text,sans-serif;font-weight:800;fill:var(--tinte);pointer-events:none}
+.wabe g[role]{cursor:pointer;outline:none}
+.wabe g[role]:focus-visible polygon{stroke-width:5}
+.wabe g[role]:active polygon{fill:var(--papier2)}
+.wabenwort{margin:.4rem 0 0;min-height:2.2rem;border-bottom:2px solid var(--tinte);text-align:center;font-weight:800;font-size:1.6rem;letter-spacing:.08em;overflow-wrap:anywhere}
+.wabenwort em{font-style:normal;color:#8a5a00}
+.wabenfeld .meldung{text-align:center}
+.wabenfeld form .meldung{text-align:left}
+.wabenknoepfe{display:flex;gap:.5rem;margin:.6rem 0 1.1rem}
+.wabenknoepfe button{flex:1;min-height:50px;border:2px solid var(--tinte);border-radius:4px;background:#fffaf0;color:var(--tinte);font:800 1.05rem Text,sans-serif;padding:0}
+.wabenknoepfe button:last-child{background:var(--lack);border-color:var(--lack);color:#fff6e6}
+.loesungszeile{display:flex;gap:.3rem;justify-content:center}
+.loesungszeile span{width:1.6rem;height:1.9rem;border-bottom:3px solid var(--lack);text-align:center;font-weight:800;font-size:1.3rem;line-height:1.7rem}
 /* Suchsel */
 .gitter{display:grid;gap:2px;margin:1rem 0;touch-action:none;user-select:none;-webkit-user-select:none}
 .gitter span{aspect-ratio:1;display:grid;place-items:center;font-weight:800;font-size:1.3rem;background:#fffaf0;border-radius:3px}

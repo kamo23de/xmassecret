@@ -13,7 +13,7 @@ const SPEICHER = "weihnachtsraetsel";
 const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 
 // Spielstand: nur die eingegebenen Wörter. Beim Laden wird damit neu entschlüsselt.
-let stand = { worte: [], wahl: null, tipps: 0, plaetze: null };
+let stand = { worte: [], wahl: null, tipps: 0, notiz: null };
 let schluessel = [];
 let stufen = [];
 
@@ -70,16 +70,22 @@ async function pruefe(wort, meldung, wackler) {
     wackler.classList.remove("wackeln"); void wackler.offsetWidth; wackler.classList.add("wackeln");
     return;
   }
-  stand.worte[nr] = wort; stand.tipps = 0; stand.plaetze = null; sichern(); kopf();
+  stand.worte[nr] = wort; stand.tipps = 0; stand.notiz = null; sichern(); kopf();
   document.activeElement?.blur();
   nr ? botschaft() : raetsel();
 }
 
 function eingabe(beschriftung) {
-  const f = el(`<form autocomplete="off"><label for="wort">${beschriftung}</label>
-    <input id="wort" type="text" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
+  const felder = [].concat(beschriftung);
+  const f = el(`<form autocomplete="off">${felder.map((t, i) => `<label for="wort${i || ""}">${t}</label>
+    <input id="wort${i || ""}" type="text" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">`).join("")}
     <p class="meldung" role="status"></p><button class="knopf">Siegel brechen</button></form>`);
-  f.addEventListener("submit", (e) => { e.preventDefault(); pruefe($("input", f).value, $(".meldung", f), $("input", f)); });
+  f.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const eingaben = [...f.querySelectorAll("input")], fehlt = eingaben.find((x) => !norm(x.value));
+    if (fehlt) return fehlt.focus();
+    pruefe(eingaben.map((x) => norm(x.value)).join(" "), $(".meldung", f), eingaben[0]);
+  });
   return f;
 }
 
@@ -167,8 +173,8 @@ const arten = {
       };
       personen.append(b);
     });
-    if (!stand.plaetze) stand.plaetze = leer(s);
-    const plaetze = stand.plaetze, knopf = $(".knopf", d);
+    if (!stand.notiz) stand.notiz = leer(s);
+    const plaetze = stand.notiz, knopf = $(".knopf", d);
     const sperre = () => { knopf.disabled = plaetze.some((r) => r.includes(null)); };
     $(".platzierung", d).append(brett(s, plaetze, () => { sichern(); sperre(); }));
     sperre();
@@ -226,7 +232,7 @@ const arten = {
       const a = (i / 26) * 2 * Math.PI;
       return `<text x="${Math.sin(a) * r}" y="${-Math.cos(a) * r}" transform="rotate(${(i / 26) * 360} ${Math.sin(a) * r} ${-Math.cos(a) * r})" text-anchor="middle" dominant-baseline="central" font-size="${gr}" font-weight="800" font-family="Text,sans-serif" fill="${farbe}">${c}</text>`;
     }).join("");
-    const d = el(`<div><p class="geheim">${s.geheim}</p>
+    const d = el(`<div>${s.texte.map((t) => `<div class="auftrag"><p><b>${t.name}:</b> ${t.text}</p><p class="geheim">${t.geheim}</p></div>`).join("")}
       <svg class="rad" viewBox="-170 -170 340 340" role="img" aria-label="Drehscheibe">
         <circle r="166" fill="#ad1f2d"/>${ring(148, 22, "#fff6e6")}
         <g class="innen"><circle r="128" fill="#fffaf0"/>${ring(110, 21, "#26231d")}<circle r="90" fill="#e7d6b4"/><path d="M0-86L9-68H-9Z" fill="#ad1f2d"/></g>
@@ -245,7 +251,82 @@ const arten = {
     return d;
   },
 
-  fund() { return el(`<div></div>`); },
+  // Wabenspiel: Erst die Buchstaben von den Karten eintragen, dann Wörter bilden.
+  wabe(s) {
+    if (!stand.notiz) stand.notiz = { karten: s.karten.map(() => false), funde: [] };
+    const notiz = stand.notiz, woerter = new Set(s.woerter.split(" "));
+    const d = el(`<div><svg class="wabe" viewBox="-150 -156 300 312"></svg><div class="wabenfeld"></div></div>`);
+    const svg = $("svg", d), feld = $(".wabenfeld", d);
+    // Platz 0 ist die Mitte, die Buchstaben der Karten liegen reihum.
+    let aussen = s.karten.flatMap((k, ki) => [...k.buchstaben].filter((c) => c !== s.mitte).map((c) => [c, ki]));
+    const mitteKarte = s.karten.findIndex((k) => k.buchstaben.includes(s.mitte));
+    let wort = "", anzeige = null, hinweis = "";
+    const ecken = Array.from({ length: 6 }, (_, i) => `${46 * Math.cos((i * Math.PI) / 3)},${46 * Math.sin((i * Math.PI) / 3)}`).join(" ");
+    const male = () => {
+      const zellen = [[s.mitte, mitteKarte], ...aussen];
+      const fertig = notiz.karten.every(Boolean);
+      svg.innerHTML = zellen.map(([c, ki], i) => {
+        const w = ((i - 1) * Math.PI) / 3 - Math.PI / 2, x = i ? 88 * Math.cos(w) : 0, y = i ? 88 * Math.sin(w) : 0;
+        return `<g ${fertig ? `role="button" tabindex="0" aria-label="${c}"` : ""} data-c="${notiz.karten[ki] ? c : ""}" class="${i ? "" : "mitte"}" transform="translate(${x} ${y})"><polygon points="${ecken}"/>${notiz.karten[ki] ? `<text y="12" text-anchor="middle" font-size="34">${c}</text>` : ""}</g>`;
+      }).join("");
+      if (fertig) svg.querySelectorAll("g").forEach((g) => {
+        const tippe = () => { if (wort.length < 18) wort += g.dataset.c; hinweis = ""; schreibe(); };
+        g.onclick = tippe;
+        g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tippe(); } };
+      });
+    };
+    const schreibe = () => {
+      anzeige.innerHTML = [...wort].map((c) => (c === s.mitte ? `<em>${c}</em>` : c)).join("") || "&nbsp;";
+      $(".meldung", feld).textContent = hinweis;
+    };
+    const pruefen = () => {
+      const w = wort, alle = new Set(w).size === 7;
+      if (!w) return;
+      if (s.antworten[w]) hinweis = s.antworten[w];
+      else if (w.length < 4) hinweis = "Mindestens vier Buchstaben, bitte.";
+      else if (!w.includes(s.mitte)) hinweis = "Die goldene Wabe muss vorkommen.";
+      else if (notiz.funde.includes(w)) hinweis = "Das habt ihr schon.";
+      else if (woerter.has(w)) {
+        notiz.funde.push(w); sichern(); wort = "";
+        spiel(alle ? s.alleSieben : notiz.funde.length % 3 === 0 && notiz.funde.length / 3 <= s.vorsprung.length ? "Drei Wörter gesammelt: Ein Buchstabe der Lösung ist da." : "Gutes Wort!");
+        return;
+      } else if (alle) return pruefe(w, $(".meldung", feld), anzeige);
+      else hinweis = "Dieses Wort kennt die Biene nicht.";
+      wort = ""; schreibe();
+    };
+    const spiel = (text = "") => {
+      hinweis = text;
+      const frei = Math.min(Math.floor(notiz.funde.length / 3), s.vorsprung.length);
+      feld.innerHTML = `<p class="wabenwort" aria-live="polite"></p><p class="meldung" role="status"></p>
+        <div class="wabenknoepfe"><button type="button">Löschen</button><button type="button">Mischen</button><button type="button">Prüfen</button></div>
+        <p class="loesungszeile" aria-label="Lösungswort mit ${s.laenge} Buchstaben">${Array.from({ length: s.laenge }, (_, i) => `<span>${i < frei ? s.vorsprung[i] : ""}</span>`).join("")}</p>
+        <p>${notiz.funde.length ? `<b>${notiz.funde.length === 1 ? "1 Wort" : `${notiz.funde.length} Wörter`}:</b> ${notiz.funde.join(", ")}` : "Noch keine Wörter gesammelt."}</p>`;
+      anzeige = $(".wabenwort", feld);
+      const [weg, misch, ok] = feld.querySelectorAll("button");
+      weg.onclick = () => { wort = wort.slice(0, -1); hinweis = ""; schreibe(); };
+      misch.onclick = () => { for (let i = aussen.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [aussen[i], aussen[j]] = [aussen[j], aussen[i]]; } male(); };
+      ok.onclick = pruefen;
+      schreibe();
+    };
+    const eintragen = () => {
+      feld.replaceChildren(...s.karten.map((k, ki) => {
+        if (notiz.karten[ki]) return el(`<p><b>${k.name}:</b> alle Buchstaben sind in der Wabe.</p>`);
+        const f = el(`<form autocomplete="off"><label for="karte${ki}">Buchstaben von ${k.name}</label>
+          <input id="karte${ki}" type="text" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done"><p class="meldung" role="status"></p><button class="knopf">In die Wabe legen</button></form>`);
+        f.onsubmit = (e) => {
+          e.preventDefault();
+          const sortiert = (t) => [...norm(t)].sort().join("");
+          if (sortiert($("input", f).value) !== sortiert(k.buchstaben)) { $(".meldung", f).textContent = `Das passt nicht zu dieser Karte. Es sind ${k.anzahl} Buchstaben.`; return; }
+          notiz.karten[ki] = true; sichern(); male();
+          notiz.karten.every(Boolean) ? (document.activeElement?.blur(), spiel("Die Wabe ist voll. Los geht’s!")) : eintragen();
+        };
+        return f;
+      }));
+    };
+    male();
+    notiz.karten.every(Boolean) ? spiel() : eintragen();
+    return d;
+  },
 
   suchsel(s) {
     const N = s.gitter.length;
@@ -318,7 +399,7 @@ function raetsel() {
   if (s.finale) return finale();
   const z = el(`<section class="zettel"><h2>${s.titel}</h2>${s.text}</section>`);
   z.append(arten[s.art](s));
-  if (s.frage && s.art !== "karten") z.append(eingabe(s.frage));
+  if (s.frage && !s.reihen) z.append(eingabe(s.frage));
   z.append(tipps(s.tipps));
   zeige(z);
 }
@@ -392,7 +473,7 @@ $("#albumknopf").onclick = () => {
   $("[data-neu]", d).onclick = (e) => {
     if (!e.target.dataset.sicher) { e.target.dataset.sicher = 1; e.target.textContent = "Wirklich? Noch einmal tippen, dann ist alles weg"; return; }
     try { localStorage.removeItem(SPEICHER); } catch {}
-    d.close(); stand = { worte: [], wahl: null, tipps: 0, plaetze: null }; schluessel = []; stufen = [];
+    d.close(); stand = { worte: [], wahl: null, tipps: 0, notiz: null }; schluessel = []; stufen = [];
     los();
   };
   d.showModal();
@@ -430,7 +511,7 @@ async function los() {
   try { stand = { ...stand, ...JSON.parse(localStorage.getItem(SPEICHER) || "{}") }; } catch {}
   const worte = stand.worte;
   for (let i = 0; i < worte.length && i < PAKETE.length; i++)
-    if (!(await oeffnen(i, worte[i]))) { stand.worte = worte.slice(0, i); stand.tipps = 0; stand.plaetze = null; break; }
+    if (!(await oeffnen(i, worte[i]))) { stand.worte = worte.slice(0, i); stand.tipps = 0; stand.notiz = null; break; }
   if (stufen.length) { kopf(); return raetsel(); }
   const f = startbild();
   $("input", f).value = startAusLink();
