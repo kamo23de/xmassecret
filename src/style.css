@@ -1,0 +1,108 @@
+@font-face{font-family:Titel;src:url(fonts/titel.woff2) format("woff2");font-weight:600}
+@font-face{font-family:Text;src:url(fonts/text.woff2) format("woff2");font-weight:400}
+@font-face{font-family:Text;src:url(fonts/text-fett.woff2) format("woff2");font-weight:800}
+:root{--tanne:#0f2b27;--tanne2:#1b423b;--papier:#f4e9d2;--papier2:#e7d6b4;--tinte:#26231d;--lack:#ad1f2d;--lack2:#7d1220;--garn:#dba64a;--matt:#6a5f4c;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100dvh;font:400 1.15rem/1.45 Text,system-ui,sans-serif;color:var(--tinte);background:var(--tanne);
+ background-image:radial-gradient(circle at 12px 12px,#ffffff14 1.6px,transparent 2px),radial-gradient(circle at 34px 34px,#ffffff0d 1.2px,transparent 1.7px);background-size:44px 44px;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;justify-content:space-between;gap:.5rem;max-width:34rem;margin:auto;padding:.8rem 1rem .2rem}
+header[hidden]{display:none}
+#siegel{display:flex;gap:.28rem;list-style:none;margin:0;padding:0}
+#siegel li{width:1.95rem;height:1.95rem;border-radius:50%;display:grid;place-items:center;font-size:.95rem;font-weight:800;color:#f7d9cf;background:var(--lack);box-shadow:inset 0 0 0 3px var(--lack2)}
+#siegel li.offen{background:var(--papier);box-shadow:inset 0 0 0 2px var(--garn)}
+#siegel li.jetzt{outline:2px solid var(--garn);outline-offset:2px}
+#albumknopf{min-height:44px;padding:0 .3rem;border:0;background:none;color:var(--papier);font:800 1rem Text,sans-serif;text-decoration:underline;text-decoration-color:var(--garn);text-underline-offset:4px}
+main{max-width:34rem;margin:auto;padding:.8rem 1rem 3rem}
+.zettel{background:var(--papier);border-radius:4px;padding:1.4rem 1.15rem 1.5rem;box-shadow:0 10px 30px #0006;animation:auf .45s ease-out}
+@keyframes auf{from{opacity:0;transform:translateY(14px)}}
+h1,h2{font-family:Titel,serif;font-weight:600;line-height:1;margin:0 0 .7rem;text-wrap:balance}
+h1{font-size:3.3rem}h2{font-size:2.35rem}
+p{margin:0 0 .85rem;text-wrap:pretty}
+b{font-weight:800}
+.knopf{display:block;width:100%;min-height:52px;margin-top:1rem;padding:.6rem 1rem;border:0;border-radius:4px;background:var(--lack);color:#fff6e6;font:800 1.15rem Text,sans-serif}
+.knopf:active{background:var(--lack2)}
+.knopf.leise{background:none;color:var(--tinte);box-shadow:inset 0 0 0 2px var(--tinte)}
+.knopf:disabled{opacity:.45}
+:focus-visible{outline:3px solid var(--garn);outline-offset:2px}
+form{margin-top:1.2rem}
+label{display:block;font-weight:800;margin-bottom:.3rem}
+input{width:100%;height:54px;padding:0 .8rem;border:2px solid var(--tinte);border-radius:4px;background:#fffaf0;color:var(--tinte);font:800 1.3rem Text,sans-serif;letter-spacing:.06em;text-transform:uppercase;-webkit-appearance:none}
+.meldung{min-height:1.5em;margin:.6rem 0 0;font-weight:800;color:var(--lack)}
+.wackeln{animation:wackeln .35s}
+@keyframes wackeln{25%{transform:translateX(-7px)}50%{transform:translateX(6px)}75%{transform:translateX(-4px)}}
+.tipps{margin-top:1.1rem;border-top:2px dotted var(--matt);padding-top:.4rem}
+.tipps p{margin:.5rem 0}
+.tippknopf{min-height:44px;padding:0;border:0;background:none;color:var(--tinte);font:400 1.05rem Text,sans-serif;text-decoration:underline;text-underline-offset:4px}
+/* Start */
+.paket{color:var(--papier);text-align:center;padding-top:6vh}
+.paket svg{width:min(78vw,300px);height:auto;margin:.4rem auto 1.2rem;display:block}
+.paket label{text-align:left}
+/* Botschaft */
+.fund{display:inline-block;margin:0 0 1rem;padding:.35rem .8rem;border:2px solid var(--tinte);border-radius:3px;font-weight:800;letter-spacing:.08em;background:#fffaf0}
+.botschaft{font-size:1.4rem;line-height:1.35}
+/* Emoji-Lieder */
+.lieder{list-style:none;margin:1rem 0 0;padding:0}
+.lieder li{padding:.65rem 0;border-top:1px solid #26231d33}
+.lieder .bild{font-size:2rem;line-height:1.2;display:block}
+.lieder .form{display:flex;flex-wrap:wrap;gap:.2rem .75rem;margin-top:.35rem}
+.lieder .form span{display:flex;gap:3px}
+.lieder i{width:.95rem;height:1.15rem;border-bottom:2px solid var(--tinte)}
+.lieder i.erst{background:var(--garn);border-radius:2px 2px 0 0}
+/* Karten */
+.personen{display:grid;gap:.6rem;margin:1rem 0}
+.person{min-height:60px;border:0;border-radius:4px;background:var(--tanne2);color:var(--papier);font:800 1.15rem Text,sans-serif;padding:.7rem 1rem}
+.person.auf{background:#fffaf0;color:var(--tinte);box-shadow:inset 0 0 0 2px var(--tinte);font-weight:400;text-align:left}
+.reihe{display:flex;gap:.45rem;margin:.6rem 0}
+.reihe button{flex:1;min-width:0;height:60px;border:2px solid var(--tinte);border-radius:4px;background:#fffaf0;color:var(--tinte);font:800 1.6rem Text,sans-serif;padding:0}
+.reihe.vorrat button{background:var(--lack);border-color:var(--lack2);color:#fff6e6}
+.reihe button:disabled{opacity:.22}
+/* Fenster */
+.fenster{position:relative;border:10px solid #6b4a2d;border-radius:4px;overflow:hidden;background:#17324f;margin:1rem 0;aspect-ratio:3/4;touch-action:none;user-select:none;-webkit-user-select:none}
+.fenster svg,.fenster canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+/* Rad */
+.rad{display:block;width:100%;max-width:340px;margin:.6rem auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.geheim{font-weight:800;font-size:1.45rem;letter-spacing:.14em;text-align:center;overflow-wrap:anywhere;margin:.8rem 0}
+.drehen{display:flex;align-items:center;justify-content:center;gap:1rem}
+.drehen button{width:52px;height:52px;border:2px solid var(--tinte);border-radius:50%;background:#fffaf0;color:var(--tinte);font:800 1.5rem Text,sans-serif;padding:0}
+.drehen output{min-width:6.5rem;text-align:center;font-weight:800}
+/* Suchsel */
+.gitter{display:grid;gap:2px;margin:1rem 0;touch-action:none;user-select:none;-webkit-user-select:none}
+.gitter span{aspect-ratio:1;display:grid;place-items:center;font-weight:800;font-size:1.3rem;background:#fffaf0;border-radius:3px}
+.gitter span.weg{background:var(--papier2);color:#26231d55}
+.gitter span.wahl{background:var(--garn)}
+.gitter.fertig span:not(.weg){background:var(--lack);color:#fff6e6}
+.woerter{display:flex;flex-wrap:wrap;gap:.2rem .9rem;padding:0;margin:0;list-style:none}
+.woerter .hab{text-decoration:line-through;opacity:.5}
+/* Lichterkette */
+.kette{display:block;width:100%;background:var(--tanne);border-radius:4px;margin:1rem 0 .6rem}
+.kette g{cursor:pointer}
+.kette .birne{fill:#5b5a3d}
+.kette .an .birne{fill:#ffd873;filter:drop-shadow(0 0 9px #ffcf58)}
+.tafel{columns:3;column-gap:1rem;margin:.5rem 0 0;padding:0;list-style:none}
+.tafel li{break-inside:avoid;white-space:nowrap}
+.tafel b{display:inline-block;width:1.4em}
+.tafel li{font-size:1rem;letter-spacing:-.04em}
+summary{min-height:44px;display:flex;align-items:center;font-weight:800;text-decoration:underline;text-underline-offset:4px}
+/* Letztes Siegel */
+.punkte{list-style:none;margin:1rem 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(3.6rem,1fr));gap:.5rem}
+.punkte li{background:#fffaf0;border:2px solid var(--tinte);border-radius:4px;text-align:center;padding:.45rem .2rem}
+.punkte .bild{display:block;font-size:1.8rem;line-height:1.25}
+.punkte .kerzen{display:block;font-size:1.1rem;line-height:1.15;letter-spacing:.04em}
+/* Finale */
+.umschlaege{display:grid;gap:.8rem;margin-top:1.1rem}
+.umschlag{min-height:104px;border:0;border-radius:4px;background:var(--lack);color:#fff6e6;font:600 2.3rem/1 Titel,serif;box-shadow:inset 0 0 0 5px var(--lack),inset 0 0 0 7px #fff6e677}
+.karte{background:#fffaf0;border-radius:6px;overflow:hidden;box-shadow:0 10px 30px #0007;animation:auf .7s ease-out}
+.karte svg{display:block;width:100%;height:auto}
+.karte .text{padding:1.3rem 1.2rem 1.4rem;border-top:3px dashed var(--papier2)}
+.karte h1{font-size:3.4rem;color:var(--lack);margin-bottom:.5rem}
+.karte .text p:last-child{margin:0}
+.nachkarte .knopf.leise{color:var(--papier);box-shadow:inset 0 0 0 2px var(--papier)}
+#gold{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+dialog{width:min(92vw,32rem);max-height:84dvh;overflow:auto;border:0;border-radius:4px;padding:1.3rem 1.15rem;background:var(--papier);color:var(--tinte)}
+dialog::backdrop{background:#071512cc}
+dialog ul{list-style:none;margin:0;padding:0}
+dialog li{padding:.6rem 0;border-top:1px solid #26231d33}
+@media(max-width:350px){#siegel li{width:1.7rem;height:1.7rem}h1{font-size:2.8rem}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}

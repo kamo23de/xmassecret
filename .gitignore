@@ -1,0 +1,3 @@
+node_modules/
+# Die Rätselinhalte im Klartext gehören nicht in dieses öffentliche Repo.
+inhalt*.mjs

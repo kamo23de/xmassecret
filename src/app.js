@@ -1,0 +1,382 @@
+"use strict";
+/*norm*/
+function norm(s) {
+  return s.toUpperCase()
+    .replace(/Ä/g, "AE").replace(/Ö/g, "OE").replace(/Ü/g, "UE").replace(/ß|ẞ/g, "SS")
+    .normalize("NFD").replace(/^\s*(DER|DIE|DAS|EIN|EINE)\s+/, "").replace(/[^A-Z0-9]/g, "");
+}
+/*ende*/
+
+const $ = (s, w = document) => w.querySelector(s);
+const buehne = $("#buehne");
+const SPEICHER = "weihnachtsraetsel";
+const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+
+// Spielstand: nur die eingegebenen Wörter. Beim Laden wird damit neu entschlüsselt.
+let stand = { worte: [], wahl: null, tipps: 0 };
+let schluessel = [];
+let stufen = [];
+
+function sichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(stand)); } catch {} }
+
+async function oeffnen(nr, wort) {
+  const p = PAKETE[nr];
+  const vorher = nr ? schluessel[nr - 1] : new Uint8Array(0);
+  const roh = new Uint8Array([...vorher, ...new TextEncoder().encode(norm(wort))]);
+  const k = await crypto.subtle.importKey("raw", roh, "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: bytes(p.s), iterations: RUNDEN }, k, 256));
+  const aes = await crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["decrypt"]);
+  let klar;
+  try { klar = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(p.i) }, aes, bytes(p.d)); }
+  catch { return false; }
+  schluessel[nr] = bits;
+  stufen[nr] = JSON.parse(new TextDecoder().decode(klar));
+  return true;
+}
+
+function el(html) {
+  const t = document.createElement("template");
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+
+function zeige(knoten) {
+  buehne.replaceChildren(knoten);
+  scrollTo(0, 0);
+}
+
+function kopf() {
+  const s = stufen.at(-1);
+  $("#kopf").hidden = !s;
+  if (!s) return;
+  const icons = [];
+  for (const x of stufen) if (x.fund?.siegel) icons[x.fund.siegel - 1] = x.fund.icon;
+  $("#siegel").innerHTML = Array.from({ length: s.anzahl }, (_, i) =>
+    `<li class="${icons[i] ? "offen" : ""} ${i + 1 === s.siegel ? "jetzt" : ""}" aria-label="Siegel ${i + 1}${icons[i] ? ", geöffnet" : ""}">${icons[i] || i + 1}</li>`).join("");
+}
+
+/* ---------- Eingabe, Prüfung, Tipps ---------- */
+
+let prueft = false;
+async function pruefe(wort, meldung, wackler) {
+  if (prueft || !norm(wort)) return;
+  prueft = true;
+  meldung.textContent = "Das Siegel wird geprüft …";
+  const nr = stufen.length;
+  const ok = await oeffnen(nr, wort);
+  prueft = false;
+  if (!ok) {
+    meldung.textContent = nr ? "Das Siegel hält. Versucht es noch einmal." : "Dieses Startwort passt nicht.";
+    wackler.classList.remove("wackeln"); void wackler.offsetWidth; wackler.classList.add("wackeln");
+    return;
+  }
+  stand.worte[nr] = wort; stand.tipps = 0; sichern(); kopf();
+  document.activeElement?.blur();
+  nr ? botschaft() : raetsel();
+}
+
+function eingabe(beschriftung) {
+  const f = el(`<form autocomplete="off"><label for="wort">${beschriftung}</label>
+    <input id="wort" type="text" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
+    <p class="meldung" role="status"></p><button class="knopf">Siegel brechen</button></form>`);
+  f.addEventListener("submit", (e) => { e.preventDefault(); pruefe($("input", f).value, $(".meldung", f), $("input", f)); });
+  return f;
+}
+
+function tipps(liste) {
+  const d = el(`<div class="tipps"></div>`);
+  const zeichne = () => {
+    d.innerHTML = liste.slice(0, stand.tipps).map((t) => `<p>${t}</p>`).join("");
+    if (stand.tipps >= liste.length) return;
+    const letzter = stand.tipps === liste.length - 1;
+    const b = el(`<button type="button" class="tippknopf">${letzter ? "Lösung verraten" : stand.tipps ? "Noch einen Tipp" : "Wir brauchen einen Tipp"}</button>`);
+    b.onclick = () => {
+      if (letzter && !b.dataset.sicher) { b.dataset.sicher = 1; b.textContent = "Wirklich? Noch einmal tippen für die Lösung"; return; }
+      stand.tipps++; sichern(); zeichne();
+    };
+    d.append(b);
+  };
+  zeichne();
+  return d;
+}
+
+/* ---------- Rätselarten ---------- */
+
+const arten = {
+  lieder(s) {
+    return el(`<ol class="lieder">${s.lieder.map((l) => `<li><span class="bild">${l.bild}</span><span class="form">${l.form.map((n, w) =>
+      `<span>${Array.from({ length: n }, (_, i) => `<i class="${!w && !i ? "erst" : ""}"></i>`).join("")}</span>`).join("")}</span></li>`).join("")}</ol>`);
+  },
+
+  karten(s) {
+    const d = el(`<div><div class="personen"></div><p><b>${s.frage}</b></p><div class="reihe ziel"></div><div class="reihe vorrat"></div>
+      <p class="meldung" role="status"></p><button type="button" class="knopf">Siegel brechen</button></div>`);
+    s.karten.forEach((k) => {
+      const zu = `Nur für ${k.name}: antippen`;
+      const b = el(`<button type="button" class="person">${zu}</button>`);
+      b.onclick = () => {
+        const auf = b.classList.contains("auf");
+        for (const x of $(".personen", d).children) { x.classList.remove("auf"); x.textContent = x.dataset.zu; }
+        if (!auf) { b.classList.add("auf"); b.innerHTML = `${k.text}<br><b>Gemerkt? Antippen und weitergeben.</b>`; }
+      };
+      b.dataset.zu = zu;
+      $(".personen", d).append(b);
+    });
+    const platz = s.buchstaben.map(() => null);
+    const knopf = $(".knopf", d);
+    const zeichne = () => {
+      $(".ziel", d).replaceChildren(...platz.map((v, i) => {
+        const b = el(`<button type="button" aria-label="Platz ${i + 1}">${v === null ? "" : s.buchstaben[v]}</button>`);
+        b.onclick = () => { platz[i] = null; zeichne(); };
+        return b;
+      }));
+      $(".vorrat", d).replaceChildren(...s.buchstaben.map((c, i) => {
+        const b = el(`<button type="button">${c}</button>`);
+        b.disabled = platz.includes(i);
+        b.onclick = () => { platz[platz.indexOf(null)] = i; zeichne(); };
+        return b;
+      }));
+      knopf.disabled = platz.includes(null);
+    };
+    knopf.onclick = () => pruefe(platz.map((i) => s.buchstaben[i]).join(""), $(".meldung", d), $(".ziel", d));
+    zeichne();
+    return d;
+  },
+
+  fenster(s) {
+    const flocke = (f) => {
+      let arme = "";
+      for (let i = 0; i < f.arme; i++)
+        arme += `<path transform="rotate(${(360 / f.arme) * i + f.dreh})" d="M0-15V-46M-8-40L0-31L8-40" />`;
+      return `<g transform="translate(${f.x} ${f.y})" fill="none" stroke="#dff1ff" stroke-width="3.4" stroke-linecap="round">${arme}
+        <circle r="14" fill="#dff1ff" stroke="none"/><text y="7" text-anchor="middle" font-size="21" font-weight="800" font-family="Text,sans-serif" fill="#17324f" stroke="none">${f.zeichen}</text></g>`;
+    };
+    const d = el(`<div class="fenster"><svg viewBox="0 0 300 400" aria-hidden="true">${s.flocken.map(flocke).join("")}</svg><canvas></canvas></div>`);
+    const c = $("canvas", d), g = c.getContext("2d");
+    const eis = document.createElement("canvas");
+    requestAnimationFrame(() => {
+      const b = c.clientWidth, h = c.clientHeight, q = Math.min(devicePixelRatio || 1, 2);
+      c.width = eis.width = b * q; c.height = eis.height = h * q;
+      const e = eis.getContext("2d");
+      e.scale(q, q); g.scale(q, q);
+      e.fillStyle = "#cfe3ee"; e.fillRect(0, 0, b, h);
+      e.strokeStyle = "#ffffffb0"; e.lineCap = "round";
+      for (let i = 0; i < 260; i++) {
+        const x = Math.random() * b, y = Math.random() * h, w = Math.random() * 6.3, l = 8 + Math.random() * 26;
+        e.lineWidth = 0.6 + Math.random() * 1.4; e.beginPath();
+        for (let k = 0; k < 3; k++) { const a = w + k * 1.05; e.moveTo(x - Math.cos(a) * l / 2, y - Math.sin(a) * l / 2); e.lineTo(x + Math.cos(a) * l / 2, y + Math.sin(a) * l / 2); }
+        e.stroke();
+      }
+      g.drawImage(eis, 0, 0, b, h);
+      const finger = new Map();
+      const wisch = (a, z) => {
+        g.globalCompositeOperation = "destination-out"; g.lineWidth = 46; g.lineCap = "round";
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(z.x + 0.1, z.y); g.stroke();
+        g.globalCompositeOperation = "source-over";
+      };
+      const ort = (ev) => { const r = c.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+      c.addEventListener("pointerdown", (ev) => { ev.preventDefault(); const p = ort(ev); finger.set(ev.pointerId, p); wisch(p, p); });
+      c.addEventListener("pointermove", (ev) => { if (!finger.has(ev.pointerId)) return; const p = ort(ev); wisch(finger.get(ev.pointerId), p); finger.set(ev.pointerId, p); });
+      for (const n of ["pointerup", "pointercancel"]) addEventListener(n, (ev) => finger.delete(ev.pointerId));
+      // Das Fenster friert langsam wieder zu.
+      const t = setInterval(() => {
+        if (!c.isConnected) return clearInterval(t);
+        g.globalAlpha = 0.035; g.drawImage(eis, 0, 0, b, h); g.globalAlpha = 1;
+      }, 260);
+    });
+    return d;
+  },
+
+  rad(s) {
+    const AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const ring = (r, gr, farbe) => [...AZ].map((c, i) => {
+      const a = (i / 26) * 2 * Math.PI;
+      return `<text x="${Math.sin(a) * r}" y="${-Math.cos(a) * r}" transform="rotate(${(i / 26) * 360} ${Math.sin(a) * r} ${-Math.cos(a) * r})" text-anchor="middle" dominant-baseline="central" font-size="${gr}" font-weight="800" font-family="Text,sans-serif" fill="${farbe}">${c}</text>`;
+    }).join("");
+    const d = el(`<div><p class="geheim">${s.geheim}</p>
+      <svg class="rad" viewBox="-170 -170 340 340" role="img" aria-label="Drehscheibe">
+        <circle r="166" fill="#ad1f2d"/>${ring(148, 22, "#fff6e6")}
+        <g class="innen"><circle r="128" fill="#fffaf0"/>${ring(110, 21, "#26231d")}<circle r="90" fill="#e7d6b4"/><path d="M0-86L9-68H-9Z" fill="#ad1f2d"/></g>
+        <text y="-8" text-anchor="middle" font-size="17" font-family="Text,sans-serif" fill="#26231d">außen: geheim</text><text y="16" text-anchor="middle" font-size="17" font-family="Text,sans-serif" fill="#26231d">innen: Klartext</text>
+      </svg>
+      <div class="drehen"><button type="button" aria-label="Einen Schritt zurück">↺</button><output>0 Schritte</output><button type="button" aria-label="Einen Schritt weiter">↻</button></div></div>`);
+    const svg = $("svg", d), innen = $(".innen", d), [zurueck, vor] = d.querySelectorAll(".drehen button");
+    let n = 0, griff = null, winkel = 0;
+    const stelle = (w) => { innen.setAttribute("transform", `rotate(${w})`); };
+    const fest = (k) => { n = ((k % 26) + 26) % 26; winkel = (n * 360) / 26; stelle(winkel); $("output", d).textContent = n === 1 ? "1 Schritt" : `${n} Schritte`; };
+    zurueck.onclick = () => fest(n - 1); vor.onclick = () => fest(n + 1);
+    const w = (ev) => { const r = svg.getBoundingClientRect(); return (Math.atan2(ev.clientY - r.top - r.height / 2, ev.clientX - r.left - r.width / 2) * 180) / Math.PI; };
+    svg.addEventListener("pointerdown", (ev) => { ev.preventDefault(); svg.setPointerCapture(ev.pointerId); griff = w(ev) - winkel; });
+    svg.addEventListener("pointermove", (ev) => { if (griff === null) return; winkel = w(ev) - griff; stelle(winkel); });
+    for (const e of ["pointerup", "pointercancel"]) svg.addEventListener(e, () => { if (griff === null) return; griff = null; fest(Math.round((winkel * 26) / 360)); });
+    return d;
+  },
+
+  fund() { return el(`<div></div>`); },
+
+  suchsel(s) {
+    const N = s.gitter.length;
+    const d = el(`<div><ul class="woerter">${s.woerter.map((w) => `<li data-w="${w}">${w}</li>`).join("")}</ul>
+      <div class="gitter" style="grid-template-columns:repeat(${N},1fr)">${s.gitter.map((z) => [...z].map((c) => `<span>${c}</span>`).join("")).join("")}</div></div>`);
+    const g = $(".gitter", d), feld = [...g.children];
+    let von = null, zuletzt = [];
+    const bei = (ev) => {
+      const r = g.getBoundingClientRect();
+      const x = Math.floor(((ev.clientX - r.left) / r.width) * N), y = Math.floor(((ev.clientY - r.top) / r.height) * N);
+      return x < 0 || y < 0 || x >= N || y >= N ? null : [y, x];
+    };
+    const linie = (a, b) => {
+      const dy = b[0] - a[0], dx = b[1] - a[1], l = Math.max(Math.abs(dy), Math.abs(dx));
+      // auf die nächste der acht Richtungen einrasten
+      const sy = Math.abs(dy) * 2 > l ? Math.sign(dy) : 0, sx = Math.abs(dx) * 2 > l ? Math.sign(dx) : 0;
+      const aus = [];
+      for (let i = 0; i <= l; i++) { const y = a[0] + sy * i, x = a[1] + sx * i; if (y < 0 || x < 0 || y >= N || x >= N) break; aus.push(y * N + x); }
+      return aus;
+    };
+    const male = (l) => { feld.forEach((f, i) => f.classList.toggle("wahl", l.includes(i))); zuletzt = l; };
+    g.addEventListener("pointerdown", (ev) => { ev.preventDefault(); von = bei(ev); if (von) { g.setPointerCapture(ev.pointerId); male(linie(von, von)); } });
+    g.addEventListener("pointermove", (ev) => { const z = von && bei(ev); if (z) male(linie(von, z)); });
+    const los = () => {
+      if (!von) return; von = null;
+      const w = zuletzt.map((i) => feld[i].textContent).join(""), r = [...w].reverse().join("");
+      const li = [...$(".woerter", d).children].find((x) => !x.className && (x.dataset.w === w || x.dataset.w === r));
+      if (li) { li.className = "hab"; zuletzt.forEach((i) => feld[i].classList.add("weg")); }
+      male([]);
+      if (!$(".woerter li:not(.hab)", d)) g.classList.add("fertig");
+    };
+    g.addEventListener("pointerup", los); g.addEventListener("pointercancel", los);
+    return d;
+  },
+
+  kette(s) {
+    const n = s.lichter.length;
+    const birnen = s.lichter.map((_, i) => {
+      const x = 30 + (i * 300) / (n - 1), y = 34 + Math.sin((i / (n - 1)) * Math.PI) * 26;
+      return `<g data-i="${i}" role="button" tabindex="0" aria-label="Licht ${i + 1}" transform="translate(${x} ${y})"><rect x="-25" y="-22" width="50" height="96" fill="transparent"/><rect x="-6" y="-4" width="12" height="13" fill="#dba64a"/><path class="birne" d="M0 9C15 14 15 36 0 46C-15 36-15 14 0 9Z"/><text y="66" text-anchor="middle" font-size="15" font-family="Text,sans-serif" fill="#f4e9d2">${i + 1}</text></g>`;
+    }).join("");
+    const d = el(`<div><svg class="kette" viewBox="0 0 360 140"><path d="M0 18Q180 96 360 18" fill="none" stroke="#6f8f7f" stroke-width="3"/>${birnen}</svg>
+      <details><summary>Zeichentafel</summary><ul class="tafel">${s.tafel.map(([b, m]) => `<li><b>${b}</b>${m.replace(/\./g, "● ").replace(/-/g, "▬ ")}</li>`).join("")}</ul></details></div>`);
+    let lauf = 0;
+    const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+    const blinke = async (g) => {
+      const ich = ++lauf;
+      d.querySelectorAll(".an").forEach((x) => x.classList.remove("an"));
+      await warte(250);
+      for (const z of s.lichter[g.dataset.i]) {
+        if (ich !== lauf) return;
+        g.classList.add("an"); await warte(z === "-" ? 1050 : 300);
+        if (ich !== lauf) return;
+        g.classList.remove("an"); await warte(420);
+      }
+    };
+    d.querySelectorAll("g").forEach((g) => { g.onclick = () => blinke(g); g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); blinke(g); } }; });
+    return d;
+  },
+
+  punkte(s) {
+    return el(`<ul class="punkte">${s.punkte.map(([i, n]) => `<li><span class="bild">${i}</span><span class="kerzen" aria-label="${n} Kerzen">${"🕯️".repeat(n)}</span></li>`).join("")}</ul>`);
+  },
+};
+
+/* ---------- Bildschirme ---------- */
+
+function raetsel() {
+  const s = stufen.at(-1);
+  if (s.finale) return finale();
+  const z = el(`<section class="zettel"><h2>${s.titel}</h2>${s.text}</section>`);
+  z.append(arten[s.art](s));
+  if (s.frage && s.art !== "karten") z.append(eingabe(s.frage));
+  z.append(tipps(s.tipps));
+  zeige(z);
+}
+
+function botschaft() {
+  const s = stufen.at(-1);
+  const z = el(`<section class="zettel"><h2>${s.fund.titel}</h2>${s.fund.wort ? `<p class="fund">${s.fund.icon} ${s.fund.wort}</p>` : ""}
+    <div class="botschaft">${s.fund.text}</div><button class="knopf">${s.fund.knopf || "Zum nächsten Siegel"}</button></section>`);
+  $(".knopf", z).onclick = raetsel;
+  zeige(z);
+}
+
+function finale() {
+  const f = stufen.at(-1).finale;
+  const eine = f.karten.length === 1 ? f.karten[0] : f.karten.find((k) => k.id === stand.wahl);
+  if (!eine) {
+    const z = el(`<section class="zettel"><h2>${f.titel}</h2>${f.text}<div class="umschlaege">${f.karten.map((k) => `<button class="umschlag" data-id="${k.id}">${k.name}</button>`).join("")}</div></section>`);
+    z.querySelectorAll(".umschlag").forEach((b) => (b.onclick = () => { stand.wahl = b.dataset.id; sichern(); finale(); }));
+    return zeige(z);
+  }
+  const k = el(`<div class="nachkarte"><section class="karte">${eine.html}</section></div>`);
+  if (f.karten.length > 1) {
+    const b = el(`<button class="knopf leise">${f.zurueck}</button>`);
+    b.onclick = () => { stand.wahl = null; sichern(); finale(); };
+    k.append(b);
+  }
+  zeige(k);
+  gold();
+}
+
+function gold() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  $("#gold")?.remove();
+  const c = el(`<canvas id="gold"></canvas>`), g = c.getContext("2d");
+  document.body.append(c);
+  c.width = innerWidth; c.height = innerHeight;
+  const teile = Array.from({ length: 110 }, () => ({ x: Math.random() * c.width, y: -Math.random() * c.height, v: 1.5 + Math.random() * 2.5, w: Math.random() * 6, f: ["#dba64a", "#f4e9d2", "#ad1f2d", "#ffd873"][Math.floor(Math.random() * 4)], r: 3 + Math.random() * 5 }));
+  const start = performance.now();
+  (function bild(t) {
+    g.clearRect(0, 0, c.width, c.height);
+    for (const p of teile) {
+      p.y += p.v; p.w += 0.05;
+      g.save(); g.translate(p.x + Math.sin(p.w) * 14, p.y); g.rotate(p.w); g.fillStyle = p.f; g.fillRect(-p.r / 2, -p.r, p.r, p.r * 2 * Math.abs(Math.cos(p.w))); g.restore();
+    }
+    if (t - start < 7000 && c.isConnected) requestAnimationFrame(bild); else c.remove();
+  })(start);
+}
+
+function startbild(hinweis = "") {
+  $("#kopf").hidden = true;
+  const z = el(`<section class="paket"><h1>Ein Paket mit sieben Siegeln</h1>
+    <svg viewBox="0 0 300 220" aria-hidden="true"><path d="M20 60L150 30L280 60V180L150 212L20 180Z" fill="#b98a54"/><path d="M20 60L150 92V212L20 180Z" fill="#a67845"/><path d="M20 60L150 30L280 60L150 92Z" fill="#cda06a"/>
+      <path d="M85 45L215 76V196M215 45L85 76V196" fill="none" stroke="#f4e9d2" stroke-width="5"/><path d="M85 45L215 76V196M215 45L85 76V196" fill="none" stroke="#ad1f2d" stroke-width="5" stroke-dasharray="7 7"/>
+      <path d="M150 60C120 20 90 34 104 48C114 58 138 60 150 60C180 20 210 34 196 48C186 58 162 60 150 60" fill="none" stroke="#ad1f2d" stroke-width="6"/>
+      ${[[52, 100], [52, 145], [118, 118], [118, 164], [182, 118], [182, 164], [248, 122]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="14" fill="#7d1220"/><circle cx="${x}" cy="${y}" r="10" fill="#ad1f2d"/>`).join("")}</svg></section>`);
+  const f = eingabe("Startwort");
+  $(".knopf", f).textContent = "Paket hervorholen";
+  $(".meldung", f).textContent = hinweis;
+  $(".meldung", f).style.color = "#ffd873";
+  z.append(f);
+  zeige(z);
+  return f;
+}
+
+$("#albumknopf").onclick = () => {
+  const d = $("#album");
+  const funde = stufen.filter((s) => s.fund && !s.finale).map((s) => s.fund);
+  d.innerHTML = `<h2>Eure Fundstücke</h2>${funde.length ? `<ul>${funde.map((f) => `<li>${f.wort ? `<b>${f.icon} ${f.wort}</b><br>` : ""}${f.text}</li>`).join("")}</ul>` : "<p>Noch leer. Brecht das erste Siegel.</p>"}
+    <button class="knopf" data-zu>Schließen</button><button class="tippknopf" data-neu>Spiel von vorn beginnen</button>`;
+  $("[data-zu]", d).onclick = () => d.close();
+  $("[data-neu]", d).onclick = (e) => {
+    if (!e.target.dataset.sicher) { e.target.dataset.sicher = 1; e.target.textContent = "Wirklich? Noch einmal tippen, dann ist alles weg"; return; }
+    try { localStorage.removeItem(SPEICHER); } catch {}
+    d.close(); stand = { worte: [], wahl: null, tipps: 0 }; schluessel = []; stufen = [];
+    los();
+  };
+  d.showModal();
+};
+
+function startAusLink() {
+  try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; }
+}
+
+async function los() {
+  if (!globalThis.crypto?.subtle) return startbild("Bitte öffnet die Seite über https in Safari.");
+  try { stand = { ...stand, ...JSON.parse(localStorage.getItem(SPEICHER) || "{}") }; } catch {}
+  const worte = stand.worte;
+  for (let i = 0; i < worte.length && i < PAKETE.length; i++)
+    if (!(await oeffnen(i, worte[i]))) { stand.worte = worte.slice(0, i); stand.tipps = 0; break; }
+  if (stufen.length) { kopf(); return raetsel(); }
+  const f = startbild();
+  $("input", f).value = startAusLink();
+}
+los();
