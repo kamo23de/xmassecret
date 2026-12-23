@@ -49,7 +49,15 @@ input{width:100%;height:54px;padding:0 .8rem;border:2px solid var(--tinte);borde
 .lieder .form{display:flex;flex-wrap:wrap;gap:.2rem .75rem;margin-top:.35rem}
 .lieder .form span{display:flex;gap:3px}
 .lieder i{width:.95rem;height:1.15rem;border-bottom:2px solid var(--tinte)}
-.lieder i.erst{background:var(--garn);border-radius:2px 2px 0 0}
+.lieder form{margin:0}
+.lieder .meldung{min-height:0;margin:.35rem 0 0}
+.lieder .titel{margin:.3rem 0 0;font-weight:800}
+.zeile{display:flex;gap:.45rem;margin-top:.7rem}
+.zeile input{flex:1;min-width:0;height:48px;font-size:1.1rem;letter-spacing:0;text-transform:none}
+.zeile input::placeholder{color:var(--matt);font-weight:400}
+.zeile button{width:60px;border:0;border-radius:4px;background:var(--tanne2);color:var(--papier);font:800 1.1rem Text,sans-serif}
+.wortleiste{position:sticky;top:0;z-index:1;margin:0 -1.15rem;padding:max(.6rem,env(safe-area-inset-top)) .6rem .6rem;background:var(--papier);border-bottom:2px dotted var(--matt)}
+.wortleiste .loesungszeile{margin:0}
 /* Karten */
 .personen{display:grid;gap:.6rem;margin:1rem 0}
 .person{min-height:60px;border:0;border-radius:4px;background:var(--tanne2);color:var(--papier);font:800 1.15rem Text,sans-serif;padding:.7rem 1rem}
