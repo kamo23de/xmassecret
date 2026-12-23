@@ -36,13 +36,14 @@ function gepolstert(objekt, groesse) {
 // Karten für weitere iPhones: Jede hat einen eigenen Schlüssel, der nur in ihrem QR-Code steht.
 // Der Schlüssel hängt am Startwort und bleibt deshalb bei jedem Bauen gleich.
 const karten = [];
-for (const stufe of stufen)
+for (const [nr, stufe] of stufen.entries())
   for (const karte of stufe.karten ?? []) {
     if (!karte.eigenesGeraet) continue;
-    const roh = new Uint8Array(await c.subtle.digest("SHA-256", te.encode(`karte|${startwort}|${karte.name}`))).slice(0, 16);
+    const roh = new Uint8Array(await c.subtle.digest("SHA-256", te.encode(`karte|${startwort}|${nr}|${karte.name}`))).slice(0, 16);
     const k = await c.subtle.importKey("raw", roh, "AES-GCM", false, ["encrypt"]);
     const iv = c.getRandomValues(new Uint8Array(12));
-    const inhalt = { name: karte.name, text: karte.text, titel: stufe.titel, frage: stufe.frage, reihen: stufe.reihen };
+    const { eigenesGeraet, ...eigenes } = karte;
+    const inhalt = { art: stufe.art, titel: stufe.titel, frage: stufe.frage, reihen: stufe.reihen, ...eigenes };
     const link = `${adresse}#karte=${karten.length}.${Buffer.from(roh).toString("base64url")}`;
     karten.push({ i: b64(iv), d: b64(await c.subtle.encrypt({ name: "AES-GCM", iv }, k, gepolstert(inhalt, 4096))) });
     karte.qr = await QRCode.toString(link, { type: "svg", margin: 4, errorCorrectionLevel: "M" });

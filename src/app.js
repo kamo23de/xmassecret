@@ -106,6 +106,62 @@ function tipps(liste) {
   return d;
 }
 
+/* ---------- Karten für weitere iPhones ---------- */
+
+// Je Karte ein Knopf, der ihren QR-Code einblendet. Es ist immer nur einer offen,
+// damit die Kamera nicht den falschen Code erwischt. ersatz(k) zeigt den Inhalt notfalls hier.
+function qrKarten(karten, was, ersatz) {
+  const alle = karten.filter((k) => k.qr).map((k) => {
+    const b = el(`<div class="person geraet"><button type="button"></button><div></div></div>`);
+    const [knopf, feld] = b.children;
+    b.zu = () => { feld.hidden = true; knopf.setAttribute("aria-expanded", "false"); knopf.textContent = `QR-Code für ${k.name} zeigen`; };
+    knopf.onclick = () => {
+      const war = !feld.hidden;
+      alle.forEach((x) => x.zu());
+      if (war) return;
+      feld.innerHTML = `<div class="qr" role="img" aria-label="QR-Code für ${k.name}">${k.qr}</div><p>${k.name}, scanne den Code mit der Kamera deines iPhones.</p><button type="button" class="tippknopf">Klappt nicht? ${was} hier zeigen</button>`;
+      $(".tippknopf", feld).onclick = () => feld.replaceChildren(el(`<p><b>Nur für ${k.name}</b></p>`), ersatz(k));
+      feld.hidden = false; knopf.setAttribute("aria-expanded", "true"); knopf.textContent = `Karte für ${k.name} schließen`;
+    };
+    b.zu();
+    return b;
+  });
+  return alle;
+}
+
+const geheimschrift = (k) => {
+  const d = el(`<div><p>${k.text}</p><p class="geheim">${k.geheim}</p></div>`);
+  d.append(scheibe());
+  return d;
+};
+
+/* ---------- Drehscheibe ---------- */
+
+function scheibe() {
+  const AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const ring = (r, gr, farbe) => [...AZ].map((c, i) => {
+    const a = (i / 26) * 2 * Math.PI;
+    return `<text x="${Math.sin(a) * r}" y="${-Math.cos(a) * r}" transform="rotate(${(i / 26) * 360} ${Math.sin(a) * r} ${-Math.cos(a) * r})" text-anchor="middle" dominant-baseline="central" font-size="${gr}" font-weight="800" font-family="Text,sans-serif" fill="${farbe}">${c}</text>`;
+  }).join("");
+  const d = el(`<div>
+    <svg class="rad" viewBox="-170 -170 340 340" role="img" aria-label="Drehscheibe">
+      <circle r="166" fill="#ad1f2d"/>${ring(148, 22, "#fff6e6")}
+      <g class="innen"><circle r="128" fill="#fffaf0"/>${ring(110, 21, "#26231d")}<circle r="90" fill="#e7d6b4"/><path d="M0-86L9-68H-9Z" fill="#ad1f2d"/></g>
+      <text y="-8" text-anchor="middle" font-size="17" font-family="Text,sans-serif" fill="#26231d">außen: geheim</text><text y="16" text-anchor="middle" font-size="17" font-family="Text,sans-serif" fill="#26231d">innen: Klartext</text>
+    </svg>
+    <div class="drehen"><button type="button" aria-label="Einen Schritt zurück">↺</button><output>0 Schritte</output><button type="button" aria-label="Einen Schritt weiter">↻</button></div></div>`);
+  const svg = $("svg", d), innen = $(".innen", d), [zurueck, vor] = d.querySelectorAll(".drehen button");
+  let n = 0, griff = null, winkel = 0;
+  const stelle = (w) => { innen.setAttribute("transform", `rotate(${w})`); };
+  const fest = (k) => { n = ((k % 26) + 26) % 26; winkel = (n * 360) / 26; stelle(winkel); $("output", d).textContent = n === 1 ? "1 Schritt" : `${n} Schritte`; };
+  zurueck.onclick = () => fest(n - 1); vor.onclick = () => fest(n + 1);
+  const w = (ev) => { const r = svg.getBoundingClientRect(); return (Math.atan2(ev.clientY - r.top - r.height / 2, ev.clientX - r.left - r.width / 2) * 180) / Math.PI; };
+  svg.addEventListener("pointerdown", (ev) => { ev.preventDefault(); svg.setPointerCapture(ev.pointerId); griff = w(ev) - winkel; });
+  svg.addEventListener("pointermove", (ev) => { if (griff === null) return; winkel = w(ev) - griff; stelle(winkel); });
+  for (const e of ["pointerup", "pointercancel"]) svg.addEventListener(e, () => { if (griff === null) return; griff = null; fest(Math.round((winkel * 26) / 360)); });
+  return d;
+}
+
 /* ---------- Brett zum Anordnen ---------- */
 
 const leer = (s) => s.reihen.map((r) => Array(r.teile.length).fill(null));
@@ -202,23 +258,8 @@ const arten = {
   karten(s) {
     const d = el(`<div><div class="personen"></div><p><b>${s.frage}</b></p><div class="platzierung"></div>
       <p class="meldung" role="status"></p><button type="button" class="knopf">Siegel brechen</button></div>`);
-    const personen = $(".personen", d);
-    const zu = () => personen.querySelectorAll(".person").forEach((x) => x.zuklappen?.());
-    s.karten.forEach((k) => {
-      if (!k.qr) return personen.append(el(`<div class="person auf"><b>Deine Hinweise, ${k.name}</b>${k.text}</div>`));
-      const b = el(`<div class="person geraet"><button type="button" aria-expanded="false">QR-Code für ${k.name} zeigen</button><div hidden></div></div>`);
-      const [knopf, feld] = b.children;
-      b.zuklappen = () => { feld.hidden = true; knopf.setAttribute("aria-expanded", "false"); knopf.textContent = `QR-Code für ${k.name} zeigen`; };
-      knopf.onclick = () => {
-        const war = !feld.hidden;
-        zu();
-        if (war) return;
-        feld.innerHTML = `<div class="qr" role="img" aria-label="QR-Code für ${k.name}">${k.qr}</div><p>${k.name}, scanne den Code mit der Kamera deines iPhones.</p><button type="button" class="tippknopf">Klappt nicht? Hinweise hier zeigen</button>`;
-        $(".tippknopf", feld).onclick = () => { feld.innerHTML = `<p><b>Nur für ${k.name}</b></p>${k.text}`; };
-        feld.hidden = false; knopf.setAttribute("aria-expanded", "true"); knopf.textContent = `Karte für ${k.name} schließen`;
-      };
-      personen.append(b);
-    });
+    $(".personen", d).append(...s.karten.filter((k) => !k.qr).map((k) => el(`<div class="person auf"><b>Deine Hinweise, ${k.name}</b>${k.text}</div>`)),
+      ...qrKarten(s.karten, "Hinweise", (k) => el(`<div>${k.text}</div>`)));
     if (!stand.notiz) stand.notiz = leer(s);
     const plaetze = stand.notiz, knopf = $(".knopf", d);
     const sperre = () => { knopf.disabled = plaetze.some((r) => r.includes(null)); };
@@ -272,28 +313,10 @@ const arten = {
     return d;
   },
 
+  // Jede Person entschlüsselt ihren Auftrag auf dem eigenen iPhone, die Antworten kommen hier zusammen.
   rad(s) {
-    const AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    const ring = (r, gr, farbe) => [...AZ].map((c, i) => {
-      const a = (i / 26) * 2 * Math.PI;
-      return `<text x="${Math.sin(a) * r}" y="${-Math.cos(a) * r}" transform="rotate(${(i / 26) * 360} ${Math.sin(a) * r} ${-Math.cos(a) * r})" text-anchor="middle" dominant-baseline="central" font-size="${gr}" font-weight="800" font-family="Text,sans-serif" fill="${farbe}">${c}</text>`;
-    }).join("");
-    const d = el(`<div>${s.texte.map((t) => `<div class="auftrag"><p><b>${t.name}:</b> ${t.text}</p><p class="geheim">${t.geheim}</p></div>`).join("")}
-      <svg class="rad" viewBox="-170 -170 340 340" role="img" aria-label="Drehscheibe">
-        <circle r="166" fill="#ad1f2d"/>${ring(148, 22, "#fff6e6")}
-        <g class="innen"><circle r="128" fill="#fffaf0"/>${ring(110, 21, "#26231d")}<circle r="90" fill="#e7d6b4"/><path d="M0-86L9-68H-9Z" fill="#ad1f2d"/></g>
-        <text y="-8" text-anchor="middle" font-size="17" font-family="Text,sans-serif" fill="#26231d">außen: geheim</text><text y="16" text-anchor="middle" font-size="17" font-family="Text,sans-serif" fill="#26231d">innen: Klartext</text>
-      </svg>
-      <div class="drehen"><button type="button" aria-label="Einen Schritt zurück">↺</button><output>0 Schritte</output><button type="button" aria-label="Einen Schritt weiter">↻</button></div></div>`);
-    const svg = $("svg", d), innen = $(".innen", d), [zurueck, vor] = d.querySelectorAll(".drehen button");
-    let n = 0, griff = null, winkel = 0;
-    const stelle = (w) => { innen.setAttribute("transform", `rotate(${w})`); };
-    const fest = (k) => { n = ((k % 26) + 26) % 26; winkel = (n * 360) / 26; stelle(winkel); $("output", d).textContent = n === 1 ? "1 Schritt" : `${n} Schritte`; };
-    zurueck.onclick = () => fest(n - 1); vor.onclick = () => fest(n + 1);
-    const w = (ev) => { const r = svg.getBoundingClientRect(); return (Math.atan2(ev.clientY - r.top - r.height / 2, ev.clientX - r.left - r.width / 2) * 180) / Math.PI; };
-    svg.addEventListener("pointerdown", (ev) => { ev.preventDefault(); svg.setPointerCapture(ev.pointerId); griff = w(ev) - winkel; });
-    svg.addEventListener("pointermove", (ev) => { if (griff === null) return; winkel = w(ev) - griff; stelle(winkel); });
-    for (const e of ["pointerup", "pointercancel"]) svg.addEventListener(e, () => { if (griff === null) return; griff = null; fest(Math.round((winkel * 26) / 360)); });
+    const d = el(`<div class="personen"></div>`);
+    d.append(...qrKarten(s.karten, "Aufgabe", geheimschrift));
     return d;
   },
 
@@ -580,12 +603,28 @@ async function kartenseite(nr, schluesselText) {
   } catch {
     return zeige(el(`<section class="zettel"><h2>Diese Karte klemmt</h2><p>Scanne den QR-Code bitte noch einmal.</p></section>`));
   }
+  const z = el(`<section class="zettel"><h2>${s.titel}</h2></section>`);
+  if (s.art === "rad") {
+    z.append(el(`<p><b>${s.name}, das ist dein Auftrag.</b> Die Geheimschrift nennt einen Ort. Dreh die innere Scheibe im Uhrzeigersinn und lies von außen nach innen.</p>`), geheimschrift(s));
+    const f = el(`<form autocomplete="off"><label for="ort">Dein Ort</label><input id="ort" type="text" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go"><p class="meldung" role="status"></p><button class="knopf">Prüfen</button></form>`);
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const w = norm($("input", f).value);
+      if (!w) return $("input", f).focus();
+      if (w !== norm(s.ort)) { $(".meldung", f).textContent = "Das stimmt noch nicht. Prüf die Schritte und jeden Buchstaben."; return; }
+      document.activeElement?.blur();
+      f.replaceWith(el(`<div class="richtig"><p class="fund">✓ ${s.ort}</p><p><b>Richtig!</b> Gebt dieses Wort auf dem iPhone mit dem Paket ein. Lauft erst los, wenn ihr beide Orte habt.</p></div>`));
+    };
+    z.append(f);
+    return zeige(z);
+  }
   const ablage = `${SPEICHER}-karte-${nr}`;
   let plaetze = leer(s);
   try { plaetze = JSON.parse(localStorage.getItem(ablage)) || plaetze; } catch {}
-  const z = el(`<section class="zettel"><h2>${s.titel}</h2><div class="personen"><div class="person auf"><b>Deine Hinweise, ${s.name}</b>${s.text}</div></div>
-    <p>Erzähl den anderen, was du weißt. Hier kannst du für dich ausprobieren, was passt. Die gemeinsame Lösung kommt auf das iPhone mit dem Paket.</p><p><b>${s.frage}</b></p></section>`);
-  z.append(brett(s, plaetze, () => { try { localStorage.setItem(ablage, JSON.stringify(plaetze)); } catch {} }));
+  z.append(el(`<div class="personen"><div class="person auf"><b>Deine Hinweise, ${s.name}</b>${s.text}</div></div>`),
+    el(`<p>Erzähl den anderen, was du weißt. Hier kannst du für dich ausprobieren, was passt. Die gemeinsame Lösung kommt auf das iPhone mit dem Paket.</p>`),
+    el(`<p><b>${s.frage}</b></p>`),
+    brett(s, plaetze, () => { try { localStorage.setItem(ablage, JSON.stringify(plaetze)); } catch {} }));
   zeige(z);
 }
 
