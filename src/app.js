@@ -146,9 +146,55 @@ function brett(s, plaetze, geaendert) {
 /* ---------- Rätselarten ---------- */
 
 const arten = {
+  // Jeder richtige Titel deckt zwei Buchstaben des Lösungsworts auf.
   lieder(s) {
-    return el(`<ol class="lieder">${s.lieder.map((l) => `<li><span class="bild">${l.bild}</span><span class="form">${l.form.map((n, w) =>
-      `<span>${Array.from({ length: n }, (_, i) => `<i class="${!w && !i ? "erst" : ""}"></i>`).join("")}</span>`).join("")}</span></li>`).join("")}</ol>`);
+    if (!stand.notiz) stand.notiz = s.lieder.map(() => false);
+    const da = stand.notiz;
+    const d = el(`<div><div class="wortleiste"></div><ol class="lieder"></ol><p class="meldung" role="status"></p><button type="button" class="knopf">Siegel brechen</button></div>`);
+    const liste = $(".lieder", d), knopf = $(":scope > .knopf", d);
+    const buchstaben = () => {
+      const w = Array(s.laenge).fill("");
+      s.lieder.forEach((l, i) => { if (da[i]) for (const [platz, c] of l.gibt) w[platz - 1] = c; });
+      return w;
+    };
+    const leiste = () => {
+      $(".wortleiste", d).innerHTML = `<p class="loesungszeile" aria-label="Lösungswort">${buchstaben().map((c) => `<span>${c}</span>`).join("")}</p>`;
+      knopf.disabled = !da.every(Boolean);
+    };
+    const abstand = (x, y) => {
+      let v = Array.from({ length: y.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= x.length; i++) {
+        const n = [i];
+        for (let j = 1; j <= y.length; j++) n[j] = Math.min(v[j] + 1, n[j - 1] + 1, v[j - 1] + (x[i - 1] !== y[j - 1]));
+        v = n;
+      }
+      return v[y.length];
+    };
+    s.lieder.forEach((l, i) => {
+      const li = el(`<li><span class="bild">${l.bild}</span></li>`);
+      const geloest = () => li.append(el(`<p class="titel">✓ ${l.titel[0]}</p>`));
+      if (da[i]) geloest();
+      else {
+        const f = el(`<form autocomplete="off"><span class="form" aria-hidden="true">${l.form.map((n) => `<span>${"<i></i>".repeat(n)}</span>`).join("")}</span>
+          <div class="zeile"><input type="text" aria-label="Titel von Lied ${i + 1}" placeholder="Liedtitel" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="done"><button aria-label="Titel prüfen">OK</button></div><p class="meldung" role="status"></p></form>`);
+        f.onsubmit = (e) => {
+          e.preventDefault();
+          const feld = $("input", f), w = norm(feld.value);
+          if (!w) return feld.focus();
+          const titel = l.titel.map(norm);
+          if (titel.includes(w)) {
+            da[i] = true; sichern(); feld.blur(); f.remove(); geloest(); leiste();
+            return;
+          }
+          $(".meldung", f).textContent = titel.some((t) => abstand(t, w) <= 2) ? "Ganz nah dran! Prüft die Schreibweise." : titel.some((t) => w.length > 4 && t.includes(w)) ? "Richtige Spur, aber der Titel ist länger." : "Das ist nicht das gesuchte Lied.";
+        };
+        li.append(f);
+      }
+      liste.append(li);
+    });
+    knopf.onclick = () => pruefe(buchstaben().join(""), $(":scope > .meldung", d), $(".wortleiste", d));
+    leiste();
+    return d;
   },
 
   // Jede Person kennt nur ihre eigenen Hinweise, gemeinsam ordnen sie die Teile in Reihen.
