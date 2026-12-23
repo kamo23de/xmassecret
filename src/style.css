@@ -54,6 +54,11 @@ input{width:100%;height:54px;padding:0 .8rem;border:2px solid var(--tinte);borde
 .personen{display:grid;gap:.6rem;margin:1rem 0}
 .person{min-height:60px;border:0;border-radius:4px;background:var(--tanne2);color:var(--papier);font:800 1.15rem Text,sans-serif;padding:.7rem 1rem}
 .person.auf{background:#fffaf0;color:var(--tinte);box-shadow:inset 0 0 0 2px var(--tinte);font-weight:400;text-align:left}
+.person.geraet{padding:0}
+.person.geraet>button{width:100%;min-height:60px;border:0;background:none;color:inherit;font:inherit;padding:.7rem 1rem}
+.person.geraet>div{background:#fffaf0;color:var(--tinte);font-weight:400;margin:0 3px 3px;padding:.9rem 1rem;border-radius:0 0 3px 3px}
+.person.geraet>div p{margin:.3rem 0}
+.qr svg{display:block;width:min(100%,260px);height:auto;margin:auto;background:#fff}
 .person ul{margin:0 0 .4rem;padding-left:1.1rem}
 .person li{margin:.25rem 0}
 .reihe{display:flex;gap:.4rem;margin:.4rem 0}

@@ -100,6 +100,43 @@ function tipps(liste) {
   return d;
 }
 
+/* ---------- Brett zum Anordnen ---------- */
+
+const leer = (s) => s.reihen.map((r) => Array(r.teile.length).fill(null));
+
+function brett(s, plaetze, geaendert) {
+  let hand = null; // ausgewähltes Teil: [Reihe, Nummer]
+  const n = s.reihen[0].teile.length, flaeche = el(`<div></div>`);
+  const inhalt = (t) => (t.farbe ? `<svg viewBox="0 0 40 34" aria-hidden="true"><path d="M20 2L37 31H3Z" fill="${t.farbe}" stroke="#26231d" stroke-width="2" stroke-linejoin="round"/></svg>` : "") + `<span>${t.name}</span>`;
+  const zeichne = () => {
+    const ziele = el(`<div class="ziele"></div>`), vorrat = el(`<div class="vorraete"></div>`);
+    s.reihen.forEach((r, ri) => {
+      const z = el(`<div class="reihe ziel"></div>`), v = el(`<div class="reihe vorrat"></div>`);
+      plaetze[ri].forEach((t, pi) => {
+        const b = el(`<button type="button" aria-label="${r.name}, Platz ${pi + 1}${t === null ? ", leer" : `: ${r.teile[t].name}`}">${t === null ? "" : inhalt(r.teile[t])}</button>`);
+        if (hand && hand[0] === ri) b.classList.add("frei");
+        b.onclick = () => {
+          if (hand && hand[0] === ri) { plaetze[ri][pi] = hand[1]; hand = null; }
+          else plaetze[ri][pi] = null;
+          geaendert(); zeichne();
+        };
+        z.append(b);
+      });
+      r.teile.forEach((t, ti) => {
+        const b = el(`<button type="button" aria-pressed="${!!hand && hand[0] === ri && hand[1] === ti}">${inhalt(t)}</button>`);
+        b.disabled = plaetze[ri].includes(ti);
+        b.onclick = () => { hand = hand && hand[0] === ri && hand[1] === ti ? null : [ri, ti]; zeichne(); };
+        v.append(b);
+      });
+      ziele.append(z); vorrat.append(v);
+    });
+    ziele.append(el(`<div class="nummern">${Array.from({ length: n }, (_, i) => `<span>${i + 1}</span>`).join("")}</div>`));
+    flaeche.replaceChildren(ziele, vorrat);
+  };
+  zeichne();
+  return flaeche;
+}
+
 /* ---------- Rätselarten ---------- */
 
 const arten = {
@@ -108,55 +145,34 @@ const arten = {
       `<span>${Array.from({ length: n }, (_, i) => `<i class="${!w && !i ? "erst" : ""}"></i>`).join("")}</span>`).join("")}</span></li>`).join("")}</ol>`);
   },
 
-  // Jede Person liest ihre eigene Karte, gemeinsam ordnen sie die Teile in Reihen.
+  // Jede Person kennt nur ihre eigenen Hinweise, gemeinsam ordnen sie die Teile in Reihen.
+  // Karten mit QR-Code öffnen sich auf einem eigenen iPhone (siehe kartenseite).
   karten(s) {
     const d = el(`<div><div class="personen"></div><p><b>${s.frage}</b></p><div class="platzierung"></div>
       <p class="meldung" role="status"></p><button type="button" class="knopf">Siegel brechen</button></div>`);
+    const personen = $(".personen", d);
+    const zu = () => personen.querySelectorAll(".person").forEach((x) => x.zuklappen?.());
     s.karten.forEach((k) => {
-      const zu = `Nur für ${k.name}: antippen`;
-      const b = el(`<button type="button" class="person">${zu}</button>`);
-      b.onclick = () => {
-        const auf = b.classList.contains("auf");
-        for (const x of $(".personen", d).children) { x.classList.remove("auf"); x.textContent = x.dataset.zu; }
-        if (!auf) { b.classList.add("auf"); b.innerHTML = `${k.text}<b>Antippen zum Verdecken</b>`; }
+      if (!k.qr) return personen.append(el(`<div class="person auf"><b>Deine Hinweise, ${k.name}</b>${k.text}</div>`));
+      const b = el(`<div class="person geraet"><button type="button" aria-expanded="false">QR-Code für ${k.name} zeigen</button><div hidden></div></div>`);
+      const [knopf, feld] = b.children;
+      b.zuklappen = () => { feld.hidden = true; knopf.setAttribute("aria-expanded", "false"); knopf.textContent = `QR-Code für ${k.name} zeigen`; };
+      knopf.onclick = () => {
+        const war = !feld.hidden;
+        zu();
+        if (war) return;
+        feld.innerHTML = `<div class="qr" role="img" aria-label="QR-Code für ${k.name}">${k.qr}</div><p>${k.name}, scanne den Code mit der Kamera deines iPhones.</p><button type="button" class="tippknopf">Klappt nicht? Hinweise hier zeigen</button>`;
+        $(".tippknopf", feld).onclick = () => { feld.innerHTML = `<p><b>Nur für ${k.name}</b></p>${k.text}`; };
+        feld.hidden = false; knopf.setAttribute("aria-expanded", "true"); knopf.textContent = `Karte für ${k.name} schließen`;
       };
-      b.dataset.zu = zu;
-      $(".personen", d).append(b);
+      personen.append(b);
     });
-    const n = s.reihen[0].teile.length;
-    if (!stand.plaetze) stand.plaetze = s.reihen.map(() => Array(n).fill(null));
-    const plaetze = stand.plaetze;
-    let hand = null; // ausgewähltes Teil: [Reihe, Nummer]
-    const knopf = $(".knopf", d), flaeche = $(".platzierung", d);
-    const inhalt = (t) => (t.farbe ? `<svg viewBox="0 0 40 34" aria-hidden="true"><path d="M20 2L37 31H3Z" fill="${t.farbe}" stroke="#26231d" stroke-width="2" stroke-linejoin="round"/></svg>` : "") + `<span>${t.name}</span>`;
-    const zeichne = () => {
-      const ziele = el(`<div class="ziele"></div>`), vorrat = el(`<div class="vorraete"></div>`);
-      s.reihen.forEach((r, ri) => {
-        const z = el(`<div class="reihe ziel"></div>`), v = el(`<div class="reihe vorrat"></div>`);
-        plaetze[ri].forEach((t, pi) => {
-          const b = el(`<button type="button" aria-label="${r.name}, Platz ${pi + 1}${t === null ? ", leer" : `: ${r.teile[t].name}`}">${t === null ? "" : inhalt(r.teile[t])}</button>`);
-          if (hand && hand[0] === ri) b.classList.add("frei");
-          b.onclick = () => {
-            if (hand && hand[0] === ri) { plaetze[ri][pi] = hand[1]; hand = null; }
-            else plaetze[ri][pi] = null;
-            sichern(); zeichne();
-          };
-          z.append(b);
-        });
-        r.teile.forEach((t, ti) => {
-          const b = el(`<button type="button" aria-pressed="${!!hand && hand[0] === ri && hand[1] === ti}">${inhalt(t)}</button>`);
-          b.disabled = plaetze[ri].includes(ti);
-          b.onclick = () => { hand = hand && hand[0] === ri && hand[1] === ti ? null : [ri, ti]; zeichne(); };
-          v.append(b);
-        });
-        ziele.append(z); vorrat.append(v);
-      });
-      ziele.append(el(`<div class="nummern">${Array.from({ length: n }, (_, i) => `<span>${i + 1}</span>`).join("")}</div>`));
-      flaeche.replaceChildren(ziele, vorrat);
-      knopf.disabled = plaetze.some((r) => r.includes(null));
-    };
+    if (!stand.plaetze) stand.plaetze = leer(s);
+    const plaetze = stand.plaetze, knopf = $(".knopf", d);
+    const sperre = () => { knopf.disabled = plaetze.some((r) => r.includes(null)); };
+    $(".platzierung", d).append(brett(s, plaetze, () => { sichern(); sperre(); }));
+    sperre();
     knopf.onclick = () => pruefe(plaetze.map((r, ri) => r.map((t) => s.reihen[ri].teile[t].name).join("")).join(""), $(".meldung", d), $(".ziele", d));
-    zeichne();
     return d;
   },
 
@@ -382,12 +398,35 @@ $("#albumknopf").onclick = () => {
   d.showModal();
 };
 
+// Eigene Seite für Mitspielende: zeigt nur die Karte, deren Schlüssel im Link steht.
+// Der Spielstand auf diesem Gerät bleibt unberührt.
+async function kartenseite(nr, schluesselText) {
+  $("#kopf").hidden = true;
+  let s;
+  try {
+    const roh = bytes(schluesselText.replace(/-/g, "+").replace(/_/g, "/"));
+    const k = await crypto.subtle.importKey("raw", roh, "AES-GCM", false, ["decrypt"]);
+    s = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(KARTEN[nr].i) }, k, bytes(KARTEN[nr].d))));
+  } catch {
+    return zeige(el(`<section class="zettel"><h2>Diese Karte klemmt</h2><p>Scanne den QR-Code bitte noch einmal.</p></section>`));
+  }
+  const ablage = `${SPEICHER}-karte-${nr}`;
+  let plaetze = leer(s);
+  try { plaetze = JSON.parse(localStorage.getItem(ablage)) || plaetze; } catch {}
+  const z = el(`<section class="zettel"><h2>${s.titel}</h2><div class="personen"><div class="person auf"><b>Deine Hinweise, ${s.name}</b>${s.text}</div></div>
+    <p>Erzähl den anderen, was du weißt. Hier kannst du für dich ausprobieren, was passt. Die gemeinsame Lösung kommt auf das iPhone mit dem Paket.</p><p><b>${s.frage}</b></p></section>`);
+  z.append(brett(s, plaetze, () => { try { localStorage.setItem(ablage, JSON.stringify(plaetze)); } catch {} }));
+  zeige(z);
+}
+
 function startAusLink() {
   try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; }
 }
 
 async function los() {
   if (!globalThis.crypto?.subtle) return startbild("Bitte öffnet die Seite über https in Safari.");
+  const karte = location.hash.match(/^#karte=(\d+)\.([\w-]+)$/);
+  if (karte) return kartenseite(+karte[1], karte[2]);
   try { stand = { ...stand, ...JSON.parse(localStorage.getItem(SPEICHER) || "{}") }; } catch {}
   const worte = stand.worte;
   for (let i = 0; i < worte.length && i < PAKETE.length; i++)
@@ -396,4 +435,5 @@ async function los() {
   const f = startbild();
   $("input", f).value = startAusLink();
 }
+addEventListener("hashchange", () => location.reload());
 los();

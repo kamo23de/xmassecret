@@ -10,6 +10,7 @@ Ein kleines Rätselspiel für den Heiligabend, gemacht für das iPhone. Zum Spie
 - `src/` enthält Oberfläche, Gestaltung und Schriften.
 - `tools/build.mjs` verschlüsselt eine Inhaltsdatei, die außerhalb des Repos liegt, und baut daraus `index.html`:
 
+      npm install
       node tools/build.mjs /pfad/zu/inhalt.mjs
 
 Schriften: Grenze Gotisch und Alegreya Sans (SIL Open Font License).
